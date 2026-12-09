@@ -226,6 +226,23 @@ rownames(matrix_community) <- paste(df_site_info$Station, df_site_info$Season)
 matrix_community_trans <- sqrt(matrix_community)
 dist_community <- vegdist(matrix_community_trans, method = "bray")
 
+# Create pairwise similarity table ----------------------------------
+matrix_similarity <- 1 - as.matrix(dist_community)
+table_similarity_station <- as.data.frame(as.table(matrix_similarity), stringsAsFactors = FALSE) %>%
+    rename(Sample1 = Var1, Sample2 = Var2, Similarity = Freq) %>%
+    filter(Sample1 != Sample2) %>%
+    mutate(
+        Station1 = factor(df_site_info$Station[match(Sample1, rownames(matrix_similarity))], levels = station_levels),
+        Station2 = factor(df_site_info$Station[match(Sample2, rownames(matrix_similarity))], levels = station_levels)
+    ) %>%
+    group_by(Station1, Station2) %>%
+    summarise(Similarity = round(mean(Similarity), 3), .groups = "drop") %>%
+    arrange(Station2) %>%
+    pivot_wider(names_from = Station2, values_from = Similarity) %>%
+    arrange(Station1) %>%
+    rename(Station = Station1)
+write.csv(table_similarity_station, "outputs/table_similarity_stations.csv", row.names = FALSE)
+
 # Create exclusive species table ----------------------------------
 table_exclusive_species <- df_species %>%
     distinct(Station, `Species Code`) %>%
