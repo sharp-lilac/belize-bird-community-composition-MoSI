@@ -258,8 +258,6 @@ mds_nmds <- metaMDS(matrix_community_trans, distance = "bray", k = 2, trymax = 1
 df_nmds_sites <- as.data.frame(scores(mds_nmds, display = "sites"))
 df_nmds_sites$Station <- df_site_info$Station
 df_nmds_sites$Season <- df_site_info$Season
-df_nmds_species <- as.data.frame(scores(mds_nmds, display = "species"))
-df_nmds_species$species <- rownames(df_nmds_species)
 print(mds_nmds$stress)
 
 # Create NMDS centroid means table ----------------------------------
@@ -269,21 +267,19 @@ df_nmds_sites_label <- df_nmds_sites %>%
 write.csv(df_nmds_sites_label, "outputs/table_centroid_means.csv", row.names = FALSE)
 
 # Create NMDS figure ----------------------------------
-fig_nmds <- ggplot(df_nmds_sites, aes(x = NMDS1, y = NMDS2, color = Station)) +
-    geom_point(size = 3) +
+fig_nmds <- ggplot(df_nmds_sites, aes(x = NMDS1, y = NMDS2, color = Station, shape = Station)) +
+    geom_point(aes(size = Station)) +
     stat_ellipse(aes(group = Station), linetype = 2) +
-    geom_text(
-        data = df_nmds_species, aes(x = NMDS1, y = NMDS2, label = species),
-        inherit.aes = FALSE, color = "black", alpha = 0.5, size = 1.8
-    ) +
     theme_bw() +
     scale_x_continuous(breaks = seq(-1.5, 1.5, by = 0.5)) +
     scale_y_continuous(breaks = seq(-1.5, 1.5, by = 0.5)) +
     scale_color_discrete(labels = station_names) +
+    scale_shape_manual(values = c(16, 17, 15, 3, 18, 8), labels = station_names) +
+    scale_size_manual(values = c(3, 3, 3, 3, 4, 3), labels = station_names) +
     coord_equal() +
+    theme(panel.grid = element_blank()) +
     labs(x = "NMDS1", y = "NMDS2")
-ggsave("outputs/fig_nmds.jpg", fig_nmds, width = 8, height = 9)
-ggsave("outputs/fig_nmds_wide.jpg", fig_nmds, width = 14, height = 6)
+ggsave("outputs/fig_nmds.jpg", fig_nmds, width = 8, height = 5)
 
 # Run PERMANOVA ----------------------------------
 df_site_info$Station <- as.factor(df_site_info$Station)
