@@ -153,9 +153,13 @@ fig_rank <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station)) +
     guides(color = guide_legend(override.aes = list(linewidth = 1))) +
     scale_color_manual(values = palette, labels = station_names)
 ggsave("outputs/fig_rank.jpg", fig_rank, width = 8, height = 6)
-fig_rank_log <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station)) +
+fig_rank_log <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station, shape = Station, size = Station)) +
     geom_line(linewidth = 0.7, alpha = 0.8) +
-    geom_point(size = 0.7, alpha = 0.8) +
+    geom_point(
+        data = df_rank_all %>% group_by(Station) %>% filter(Rank == min(Rank) | Rank == max(Rank)) %>% ungroup()
+    ) +
+    scale_shape_manual(values = station_shapes, labels = station_names) +
+    scale_size_manual(values = station_sizes * 3, labels = station_names) +
     scale_y_log10(
         breaks = 10^(-4:0),
         minor_breaks = rep(1:9, each = 5) * 10^rep(-4:0, times = 9)
@@ -167,13 +171,16 @@ fig_rank_log <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station)
     scale_color_manual(values = palette, labels = station_names) +
     theme(
         panel.grid.major.y = element_line(color = "grey40", linewidth = 0.5),
-        panel.grid.minor.y = element_line(color = "grey80", linewidth = 0.3)
+        panel.grid.minor.y = element_line(color = "grey80", linewidth = 0.3),
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor.x = element_blank()
     )
-ggsave("outputs/fig_rank_log.jpg", fig_rank_log, width = 8, height = 6)
+ggsave("outputs/fig_rank_log.jpg", fig_rank_log, width = 11, height = 6)
 
 # Create iNEXT object ----------------------------------
 df_clean <- df %>%
     filter(!is.na(`Species Code`), !Code %in% c("R", "U")) %>%
+    filter(`Species Code` != "BADE" & `Species Code` != "BALO") %>%
     mutate(Year = as.integer(YYYY), Month = as.integer(MM), Day = as.integer(DD)) %>%
     semi_join(
         df_abun_effort %>% mutate(Station = as.character(Station)),
@@ -188,22 +195,30 @@ list_abundance <- lapply(list_abundance, function(x) x$count)
 list_inext_all <- iNEXT(list_abundance, q = 0, datatype = "abundance")
 df_inext_all <- fortify(list_inext_all, type = 1)
 df_inext_all$Assemblage <- factor(df_inext_all$Assemblage, levels = station_levels, ordered = TRUE)
-df_transition_points <- df_inext_all %>%
-    filter(Method == "Extrapolation") %>%
-    group_by(Assemblage) %>%
-    slice(1) %>%
-    ungroup()
+df_observed_points <- df_inext_all %>%
+    filter(Method == "Observed")
+df_inext_lines <- bind_rows(
+    df_inext_all %>% filter(Method != "Extrapolation") %>% mutate(Segment = "Rarefaction"),
+    df_inext_all %>% filter(Method != "Rarefaction") %>% mutate(Segment = "Extrapolation")
+)
 
 # Create rarefaction figure ----------------------------------
 fig_rarefaction <- ggplot(df_inext_all, aes(x = x, y = y, color = Assemblage)) +
-    geom_line() +
-    geom_ribbon(aes(ymin = y.lwr, ymax = y.upr, fill = Assemblage), alpha = 0.2) +
-    geom_point(data = df_transition_points, aes(x = x, y = y), shape = 8, size = 5, color = "black") +
-    labs(x = "Number of Individuals", y = "Species Richness") +
+    geom_ribbon(aes(ymin = y.lwr, ymax = y.upr, fill = Assemblage), color = NA, alpha = 0.2) +
+    geom_line(
+        data = df_inext_lines,
+        aes(linetype = Segment, group = interaction(Assemblage, Segment)),
+        linewidth = 0.5
+    ) +
+    geom_point(data = df_observed_points, aes(shape = Assemblage, size = Assemblage)) +
+    labs(x = "Number of Individuals", y = "Species Richness", color = "Station", fill = "Station", shape = "Station", size = "Station") +
     theme_classic() +
-    scale_color_manual(values = palette, labels = station_names) +
-    scale_fill_manual(values = palette, labels = station_names)
-ggsave("outputs/fig_rarefaction.jpg", fig_rarefaction, width = 8, height = 6)
+    scale_color_manual(values = station_colors, breaks = station_levels, labels = station_names) +
+    scale_fill_manual(values = station_colors, breaks = station_levels, labels = station_names) +
+    scale_shape_manual(values = station_shapes, breaks = station_levels, labels = station_names) +
+    scale_size_manual(values = station_sizes * 4, breaks = station_levels, labels = station_names) +
+    scale_linetype_manual(values = c(Rarefaction = "solid", Extrapolation = "dashed"), breaks = c("Rarefaction", "Extrapolation"), name = NULL)
+ggsave("outputs/fig_rarefaction.jpg", fig_rarefaction, width = 11, height = 6)
 
 # Create species matrices ----------------------------------
 df_effort_season <- df_abun_effort %>%
@@ -273,9 +288,9 @@ fig_nmds <- ggplot(df_nmds_sites, aes(x = NMDS1, y = NMDS2, color = Station, sha
     theme_bw() +
     scale_x_continuous(breaks = seq(-1.5, 1.5, by = 0.5)) +
     scale_y_continuous(breaks = seq(-1.5, 1.5, by = 0.5)) +
-    scale_color_discrete(labels = station_names) +
-    scale_shape_manual(values = c(16, 17, 15, 3, 18, 8), labels = station_names) +
-    scale_size_manual(values = c(3, 3, 3, 3, 4, 3), labels = station_names) +
+    scale_color_manual(values = station_colors, breaks = station_levels, labels = station_names) +
+    scale_shape_manual(values = station_shapes, breaks = station_levels, labels = station_names) +
+    scale_size_manual(values = station_sizes * 3, breaks = station_levels, labels = station_names) +
     coord_equal() +
     theme(panel.grid = element_blank()) +
     labs(x = "NMDS1", y = "NMDS2")
