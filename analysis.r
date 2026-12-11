@@ -111,6 +111,24 @@ fig_richness <- ggplot(df_shannon_long, aes(x = Date, y = Value, color = Index))
     scale_color_manual(values = palette)
 ggsave("outputs/fig_richness.jpg", fig_richness, width = 9, height = 6)
 
+# Create species list table ----------------------------------
+df_species_names <- df %>%
+    filter(!is.na(`Species Common Name`), !`Species Common Name` %in% c("#N/A", "NA")) %>%
+    distinct(`Species Code`, .keep_all = TRUE) %>%
+    select(`Species Code`, `Common Name` = `Species Common Name`, `Scientific Name` = `Species Scientific Name`)
+table_species_list <- df_species %>%
+    mutate(Station = factor(Station, levels = station_levels)) %>%
+    group_by(`Species Code`) %>%
+    summarise(
+        Individuals = sum(Count),
+        Stations = paste(station_names[as.character(sort(unique(Station)))], collapse = ", "),
+        .groups = "drop"
+    ) %>%
+    left_join(df_species_names, by = "Species Code") %>%
+    select(`Species Code`, `Common Name`, `Scientific Name`, Individuals, Stations) %>%
+    arrange(`Species Code`)
+write.csv(table_species_list, "outputs/table_species_list.csv", row.names = FALSE)
+
 # Create dominance dataframe ----------------------------------
 df_rank_all <- df_species %>%
     group_by(Station, `Species Code`) %>%
