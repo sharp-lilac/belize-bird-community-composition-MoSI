@@ -64,6 +64,42 @@ fig_abun <- ggplot(df_abun_effort, aes(x = Season, y = Count_Stand)) +
     theme(axis.text.x = element_text(angle = 90, hjust = 1))
 ggsave("outputs/fig_abun.jpg", fig_abun, width = 8, height = 6)
 
+# Create effort table ----------------------------------
+df_captures_by_code <- df %>%
+    mutate(Year = as.integer(YYYY), NetNum = as.integer(`Net #`), Month = as.integer(MM), Day = as.integer(DD)) %>%
+    filter(!is.na(NetNum)) %>%
+    semi_join(df_unique_net_opens, by = c("Station", "NetNum", "Year", "Month", "Day")) %>%
+    group_by(Station, Year, Month, Day) %>%
+    summarise(
+        `New Captures` = sum(!Code %in% c("R", "U")),
+        Recaptures = sum(Code == "R"),
+        Unbanded = sum(Code == "U"),
+        `All Captures` = n(),
+        .groups = "drop"
+    )
+table_effort <- df_abun_effort %>%
+    mutate(Station = as.character(Station)) %>%
+    select(Station, Year, Month, Day, Effort) %>%
+    left_join(df_captures_by_code, by = c("Station", "Year", "Month", "Day")) %>%
+    mutate(across(c(`New Captures`, Recaptures, Unbanded, `All Captures`), ~ replace_na(.x, 0))) %>%
+    group_by(Station) %>%
+    summarise(
+        `Sampling Days` = n(),
+        `Net Hours` = sum(Effort),
+        across(c(`New Captures`, Recaptures, Unbanded, `All Captures`), sum),
+        .groups = "drop"
+    ) %>%
+    arrange(factor(Station, levels = station_levels)) %>%
+    bind_rows(
+        summarise(., Station = "Total", across(-Station, sum))
+    ) %>%
+    mutate(
+        `New Captures per 50 Net Hours` = round(`New Captures` / `Net Hours` * 50, 1),
+        `All Captures per 50 Net Hours` = round(`All Captures` / `Net Hours` * 50, 1),
+        `Net Hours` = round(`Net Hours`, 1)
+    )
+write.csv(table_effort, "outputs/table_effort.csv", row.names = FALSE)
+
 # Create diversity dataframes ----------------------------------
 df_species <- df %>%
     filter(Code != "R" & Code != "U") %>%
@@ -161,6 +197,22 @@ table_rank_top5 <- df_rank_all %>%
         by = "Station"
     )
 write.csv(table_rank_top5, "outputs/table_ranks.csv", row.names = FALSE)
+
+# Create top 50% dominance table ----------------------------------
+# Fewest top-ranked species whose combined counts reach 50% of the station's total
+table_top50 <- df_rank_all %>%
+    mutate(CumRelAbund = cumsum(RelAbund), TotalSpecies = n()) %>%
+    filter(lag(CumRelAbund, default = 0) < 0.5) %>%
+    summarise(
+        `Species in Top 50%` = n(),
+        `Total Species` = first(TotalSpecies),
+        `Cumulative Percent` = sprintf("%.1f%%", max(CumRelAbund) * 100),
+        Species = paste(`Species Code`, collapse = ", "),
+        .groups = "drop"
+    ) %>%
+    mutate(`Percent of Species` = sprintf("%.1f%%", `Species in Top 50%` / `Total Species` * 100)) %>%
+    select(Station, `Species in Top 50%`, `Total Species`, `Percent of Species`, `Cumulative Percent`, Species)
+write.csv(table_top50, "outputs/table_top50.csv", row.names = FALSE)
 
 # Create dominance figures ----------------------------------
 fig_rank <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station)) +
