@@ -313,7 +313,7 @@ dist_community <- vegdist(matrix_community_trans, method = "bray")
 
 # Create pairwise similarity table ----------------------------------
 matrix_similarity <- 1 - as.matrix(dist_community)
-table_similarity_station <- as.data.frame(as.table(matrix_similarity), stringsAsFactors = FALSE) %>%
+df_similarity_station <- as.data.frame(as.table(matrix_similarity), stringsAsFactors = FALSE) %>%
     rename(Sample1 = Var1, Sample2 = Var2, Similarity = Freq) %>%
     filter(Sample1 != Sample2) %>%
     mutate(
@@ -321,12 +321,38 @@ table_similarity_station <- as.data.frame(as.table(matrix_similarity), stringsAs
         Station2 = factor(df_site_info$Station[match(Sample2, rownames(matrix_similarity))], levels = station_levels)
     ) %>%
     group_by(Station1, Station2) %>%
-    summarise(Similarity = round(mean(Similarity), 3), .groups = "drop") %>%
+    summarise(Similarity = round(mean(Similarity), 3), .groups = "drop")
+table_similarity_station <- df_similarity_station %>%
     arrange(Station2) %>%
     pivot_wider(names_from = Station2, values_from = Similarity) %>%
     arrange(Station1) %>%
     rename(Station = Station1)
 write.csv(table_similarity_station, "outputs/table_similarity_stations.csv", row.names = FALSE)
+
+# Create pairwise similarity figure ----------------------------------
+df_similarity_plot <- df_similarity_station %>%
+    filter(as.integer(Station1) >= as.integer(Station2)) %>%
+    mutate(Station1 = factor(Station1, levels = rev(station_levels)))
+fig_similarity <- ggplot(df_similarity_plot, aes(x = Station2, y = Station1, fill = Similarity)) +
+    geom_tile(color = "white", linewidth = 1) +
+    geom_text(
+        aes(label = sprintf("%.2f", Similarity), color = Similarity > quantile(range(Similarity), 0.7)),
+        size = 4.5, show.legend = FALSE
+    ) +
+    scale_fill_gradient(low = "#E6F2F2", high = palette[6], name = "Bray-Curtis\nsimilarity") +
+    scale_color_manual(values = c(`FALSE` = "grey15", `TRUE` = "white")) +
+    scale_x_discrete(labels = station_names) +
+    scale_y_discrete(labels = station_names) +
+    coord_equal() +
+    labs(x = NULL, y = NULL) +
+    theme_minimal() +
+    theme(
+        panel.grid = element_blank(),
+        axis.text = element_text(color = "grey15"),
+        axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5)
+    )
+ggsave("outputs/fig_similarity.jpg", fig_similarity, width = 8, height = 7)
+
 
 # Create exclusive species table ----------------------------------
 table_exclusive_species <- df_species %>%
