@@ -54,16 +54,6 @@ df_abun_effort <- df_counts %>%
     filter(Effort > 10) %>%
     mutate(Station = factor(Station, levels = station_levels, ordered = TRUE))
 
-# Create abundance figure ----------------------------------
-fig_abun <- ggplot(df_abun_effort, aes(x = Season, y = Count_Stand)) +
-    geom_boxplot() +
-    stat_summary(fun = "mean", shape = 2) +
-    facet_wrap(~Station, labeller = as_labeller(station_names)) +
-    theme_light() +
-    labs(y = "Count per 50 Net Hours") +
-    theme(axis.text.x = element_text(angle = 90, hjust = 1))
-ggsave("outputs/fig_abun.jpg", fig_abun, width = 8, height = 6)
-
 # Create effort table ----------------------------------
 df_captures_by_code <- df %>%
     mutate(Year = as.integer(YYYY), NetNum = as.integer(`Net #`), Month = as.integer(MM), Day = as.integer(DD)) %>%
@@ -100,7 +90,7 @@ table_effort <- df_abun_effort %>%
     )
 write.csv(table_effort, "outputs/table_effort.csv", row.names = FALSE)
 
-# Create diversity dataframes ----------------------------------
+# Create species dataframe ----------------------------------
 df_species <- df %>%
     filter(Code != "R" & Code != "U") %>%
     filter(`Species Code` != "BADE" & `Species Code` != "BALO") %>%
@@ -118,35 +108,6 @@ df_species <- df %>%
         by = c("Station", "Date")
     ) %>%
     mutate(Count_Stand = Count / Effort * 50)
-df_shannon <- df_species %>%
-    group_by(Station, Date, Season) %>%
-    summarise(
-        Shannon = diversity(Count_Stand, index = "shannon"),
-        Richness = specnumber(Count_Stand),
-        Effective = exp(Shannon),
-        .groups = "drop"
-    ) %>%
-    mutate(Station = factor(Station, levels = station_levels, ordered = TRUE))
-df_shannon_long <- df_shannon %>%
-    pivot_longer(cols = c("Shannon", "Richness", "Effective"), names_to = "Index", values_to = "Value") %>%
-    filter(Index != "Shannon")
-
-# Create diversity figures ----------------------------------
-fig_shannon <- ggplot(df_shannon, aes(x = Date, y = Shannon)) +
-    geom_point() +
-    geom_smooth(method = "lm", color = palette[2]) +
-    facet_wrap(~Station, labeller = as_labeller(station_names)) +
-    labs(y = "Shannon Diversity Index") +
-    theme_light()
-ggsave("outputs/fig_shannon.jpg", fig_shannon, width = 8, height = 6)
-fig_richness <- ggplot(df_shannon_long, aes(x = Date, y = Value, color = Index)) +
-    geom_smooth(method = "lm") +
-    labs(y = "Richness / Effective Species (from counts per 50 Net Hours)") +
-    facet_wrap(~Station, labeller = as_labeller(station_names)) +
-    theme_light() +
-    scale_color_manual(values = palette)
-ggsave("outputs/fig_richness.jpg", fig_richness, width = 9, height = 6)
-
 # Create species list table ----------------------------------
 df_species_names <- df %>%
     filter(!is.na(`Species Common Name`), !`Species Common Name` %in% c("#N/A", "NA")) %>%
@@ -214,15 +175,7 @@ table_top50 <- df_rank_all %>%
     select(Station, `Species in Top 50%`, `Total Species`, `Percent of Species`, `Cumulative Percent`, Species)
 write.csv(table_top50, "outputs/table_top50.csv", row.names = FALSE)
 
-# Create dominance figures ----------------------------------
-fig_rank <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station)) +
-    geom_line(linewidth = 0.7, alpha = 0.5) +
-    geom_point(size = 0.7, alpha = 0.5) +
-    labs(x = "Species Rank", y = "Relative Abundance") +
-    theme_light() +
-    guides(color = guide_legend(override.aes = list(linewidth = 1))) +
-    scale_color_manual(values = palette, labels = station_names)
-ggsave("outputs/fig_rank.jpg", fig_rank, width = 8, height = 6)
+# Create rank-abundance figure ----------------------------------
 fig_rank_log <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station, shape = Station, size = Station)) +
     geom_line(linewidth = 0.7, alpha = 0.8) +
     geom_point(
@@ -245,7 +198,6 @@ fig_rank_log <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station,
         panel.grid.major.x = element_blank(),
         panel.grid.minor.x = element_blank()
     )
-ggsave("outputs/fig_rank_log.jpg", fig_rank_log, width = 11, height = 6)
 
 # Create iNEXT object ----------------------------------
 df_clean <- df %>%
@@ -288,7 +240,6 @@ fig_rarefaction <- ggplot(df_inext_all, aes(x = x, y = y, color = Assemblage)) +
     scale_shape_manual(values = station_shapes, breaks = station_levels, labels = station_names) +
     scale_size_manual(values = station_sizes * 4, breaks = station_levels, labels = station_names) +
     scale_linetype_manual(values = c(Rarefaction = "solid", Extrapolation = "dashed"), breaks = c("Rarefaction", "Extrapolation"), name = NULL)
-ggsave("outputs/fig_rarefaction.jpg", fig_rarefaction, width = 11, height = 6)
 
 # Create combined rank-abundance and rarefaction figure ----------------------------------
 fig_rank_rarefaction <- ggarrange(
@@ -323,7 +274,7 @@ rownames(matrix_community) <- paste(df_site_info$Station, df_site_info$Season)
 matrix_community_trans <- sqrt(matrix_community)
 dist_community <- vegdist(matrix_community_trans, method = "bray")
 
-# Create pairwise similarity table ----------------------------------
+# Create pairwise similarity dataframe ----------------------------------
 matrix_similarity <- 1 - as.matrix(dist_community)
 df_similarity_station <- as.data.frame(as.table(matrix_similarity), stringsAsFactors = FALSE) %>%
     rename(Sample1 = Var1, Sample2 = Var2, Similarity = Freq) %>%
@@ -334,13 +285,6 @@ df_similarity_station <- as.data.frame(as.table(matrix_similarity), stringsAsFac
     ) %>%
     group_by(Station1, Station2) %>%
     summarise(Similarity = round(mean(Similarity), 3), .groups = "drop")
-table_similarity_station <- df_similarity_station %>%
-    arrange(Station2) %>%
-    pivot_wider(names_from = Station2, values_from = Similarity) %>%
-    arrange(Station1) %>%
-    rename(Station = Station1)
-write.csv(table_similarity_station, "outputs/table_similarity_stations.csv", row.names = FALSE)
-
 # Create pairwise similarity figure ----------------------------------
 df_similarity_plot <- df_similarity_station %>%
     filter(as.integer(Station1) >= as.integer(Station2)) %>%
@@ -364,7 +308,6 @@ fig_similarity <- ggplot(df_similarity_plot, aes(x = Station2, y = Station1, fil
         axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5)
     )
 ggsave("outputs/fig_similarity.jpg", fig_similarity, width = 8, height = 7)
-
 
 # Create exclusive species table ----------------------------------
 table_exclusive_species <- df_species %>%
@@ -435,7 +378,6 @@ dist_no_ct <- vegdist(matrix_community_trans[vec_keep_no_ct, ], method = "bray")
 df_site_info_no_ct <- droplevels(df_site_info[vec_keep_no_ct, ])
 permanova_no_ct <- adonis2(dist_no_ct ~ Station + Season, data = df_site_info_no_ct, permutations = 9999, by = "margin")
 print(permanova_no_ct)
-print(permutest(betadisper(dist_no_ct, df_site_info_no_ct$Station), permutations = 9999))
 # Redo PERMANOVA with only sites with homogenous dispersion
 vec_low_disp_stations <- c("CBS2", "TPPL", "BRL1")
 vec_keep_low <- df_site_info$Station %in% vec_low_disp_stations
