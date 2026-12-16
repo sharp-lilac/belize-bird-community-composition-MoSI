@@ -236,7 +236,7 @@ fig_rank_log <- ggplot(df_rank_all, aes(x = Rank, y = RelAbund, color = Station,
     ) +
     scale_x_continuous(breaks = seq(0, max(df_rank_all$Rank, na.rm = TRUE), by = 20)) +
     labs(x = "Species Rank", y = "Relative Abundance (log10)") +
-    theme_light() +
+    theme_classic() +
     guides(color = guide_legend(override.aes = list(linewidth = 1))) +
     scale_color_manual(values = palette, labels = station_names) +
     theme(
@@ -289,6 +289,18 @@ fig_rarefaction <- ggplot(df_inext_all, aes(x = x, y = y, color = Assemblage)) +
     scale_size_manual(values = station_sizes * 4, breaks = station_levels, labels = station_names) +
     scale_linetype_manual(values = c(Rarefaction = "solid", Extrapolation = "dashed"), breaks = c("Rarefaction", "Extrapolation"), name = NULL)
 ggsave("outputs/fig_rarefaction.jpg", fig_rarefaction, width = 11, height = 6)
+
+# Create combined rank-abundance and rarefaction figure ----------------------------------
+fig_rank_rarefaction <- ggarrange(
+    fig_rank_log, fig_rarefaction,
+    ncol = 1, nrow = 2,
+    labels = c("A", "B"),
+    align = "v",
+    common.legend = TRUE,
+    legend = "right",
+    legend.grob = get_legend(fig_rarefaction)
+)
+ggsave("outputs/fig_rank_rarefaction.jpg", fig_rank_rarefaction, width = 11, height = 11, bg = "white")
 
 # Create species matrices ----------------------------------
 df_effort_season <- df_abun_effort %>%

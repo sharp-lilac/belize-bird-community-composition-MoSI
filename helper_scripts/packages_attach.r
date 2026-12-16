@@ -2,7 +2,7 @@
 
 ## Check required packages ------------------------
 options(repos = c(CRAN = "https://cran.rstudio.com/"))
-required_packages <- c("tidyverse", "lubridate", "vegan", "readxl", "iNEXT")
+required_packages <- c("tidyverse", "lubridate", "vegan", "readxl", "iNEXT", "ggpubr")
 install_if_missing <- function(package) {
     if (!requireNamespace(package, quietly = TRUE)) {
         install.packages(package)
@@ -16,3 +16,4 @@ library(lubridate)
 library(vegan)
 library(readxl)
 library(iNEXT)
+library(ggpubr)
